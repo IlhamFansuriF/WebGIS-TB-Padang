@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGIS Sebaran TB – Kota Padang</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#f78166; }
+    body { font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+    header { background:var(--panel); border-bottom:1px solid var(--border); padding:0 20px; height:52px; display:flex; align-items:center; gap:14px; flex-shrink:0; }
+    .logo { font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; color:var(--accent); flex-shrink:0; }
+    .logo span { color:var(--text); opacity:.5; margin:0 4px; }
+    header h1 { font-size:13px; font-weight:500; line-height:1.3; opacity:.85; }
+    header h1 small { display:block; font-size:11px; color:var(--muted); font-weight:400; }
+    .hbadge { margin-left:auto; font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--muted); background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:3px 8px; white-space:nowrap; }
+
+    .toolbar { background:var(--panel); border-bottom:1px solid var(--border); padding:8px 16px; display:flex; align-items:center; gap:10px; flex-shrink:0; }
+    .search-wrap { flex:1; position:relative; }
+    .search-wrap input { width:100%; padding:7px 12px 7px 32px; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:12px; font-family:'IBM Plex Sans',sans-serif; outline:none; transition:border-color .2s; }
+    .search-wrap input:focus { border-color:var(--accent); }
+    .search-wrap input::placeholder { color:var(--muted); }
+    .search-icon { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:13px; pointer-events:none; }
+    .search-results { position:absolute; top:calc(100% + 4px); left:0; right:0; background:var(--panel); border:1px solid var(--border); border-radius:6px; z-index:9999; max-height:180px; overflow-y:auto; display:none; }
+    .search-results.show { display:block; }
+    .sr-item { padding:8px 12px; font-size:12px; cursor:pointer; transition:background .1s; }
+    .sr-item:hover { background:rgba(247,129,102,.1); color:var(--accent); }
+    .toggle-btn { display:flex; align-items:center; gap:7px; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:12px; font-weight:500; color:var(--text); cursor:pointer; transition:all .2s; white-space:nowrap; flex-shrink:0; }
+    .toggle-btn:hover { border-color:var(--accent); }
+    .toggle-btn.off { opacity:.5; }
+    .toggle-dot { width:8px; height:8px; border-radius:50%; background:var(--accent); flex-shrink:0; transition:background .2s; }
+    .toggle-btn.off .toggle-dot { background:var(--muted); }
+
+    .main { flex:1; display:flex; overflow:hidden; }
+    #map { flex:1; background:#0a0e14; }
+
+    .leaflet-kec-label { background:transparent!important; border:none!important; box-shadow:none!important; }
+    .kec-label-inner { font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.8); white-space:nowrap; text-align:center; pointer-events:none; text-transform:uppercase; letter-spacing:.5px; }
+
+    .sidebar { width:272px; flex-shrink:0; background:var(--panel); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+    .stats-panel { padding:12px 14px; border-bottom:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    .stat-card { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:9px 11px; }
+    .stat-card.full { grid-column:1/-1; }
+    .stat-card .val { font-family:'Bebas Neue',sans-serif; font-size:26px; letter-spacing:1px; color:var(--accent); line-height:1; }
+    .stat-card .lbl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; margin-top:2px; }
+    .stat-card.full .val { font-size:32px; }
+
+    /* LEGEND FILTER */
+    .legend-section { padding:10px 14px; border-bottom:1px solid var(--border); }
+    .sec-title { font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; }
+    .leg-filter-hint { font-size:10px; color:var(--muted); margin-bottom:8px; font-style:italic; }
+    .legend-bars { display:flex; flex-direction:column; gap:5px; }
+    .leg-row {
+      display:flex; align-items:center; gap:9px;
+      font-size:12px; color:var(--text);
+      padding:6px 9px; border-radius:6px;
+      cursor:pointer; border:1.5px solid transparent;
+      transition:all .18s; user-select:none;
+      background:rgba(255,255,255,.03);
+    }
+    .leg-row:hover { border-color:var(--border); background:rgba(255,255,255,.06); }
+    .leg-row.active { border-color:var(--accent); background:rgba(247,129,102,.1); }
+    .leg-row.dimmed { opacity:.35; }
+    .leg-swatch { width:13px; height:13px; border-radius:3px; flex-shrink:0; }
+    .leg-label { flex:1; font-weight:500; }
+    .leg-range { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--muted); }
+    .leg-reset { font-size:10px; color:var(--accent); cursor:pointer; text-align:right; margin-top:6px; display:none; }
+    .leg-reset.show { display:block; }
+
+    .rank-section { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+    .rank-header { padding:10px 14px 7px; font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); flex-shrink:0; }
+    .rank-list { flex:1; overflow-y:auto; padding:5px 7px; }
+    .rank-list::-webkit-scrollbar { width:3px; }
+    .rank-list::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+    .rank-item { display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:6px; cursor:pointer; transition:all .15s; margin-bottom:2px; border:1px solid transparent; }
+    .rank-item:hover { background:rgba(255,255,255,.04); }
+    .rank-item.active { background:rgba(247,129,102,.08); border-color:rgba(247,129,102,.25); }
+    .rank-item.hidden-item { opacity:.2; pointer-events:none; }
+    .rank-num { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--muted); width:16px; text-align:right; flex-shrink:0; }
+    .rank-bar-wrap { flex:1; min-width:0; }
+    .rank-name { font-size:11px; font-weight:500; color:var(--text); margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .rank-bar-bg { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+    .rank-bar-fill { height:100%; border-radius:2px; }
+    .rank-kasus { font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:600; color:var(--accent); flex-shrink:0; }
+
+    .leaflet-popup-content-wrapper { background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 32px rgba(0,0,0,.6); padding:0; overflow:hidden; }
+    .leaflet-popup-content { margin:0; width:auto!important; }
+    .leaflet-popup-tip { background:var(--panel); }
+    .leaflet-popup-close-button { color:var(--muted)!important; top:8px!important; right:8px!important; }
+    .popup-inner { width:210px; padding:14px 15px; }
+    .popup-kec { font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:3px; }
+    .popup-name { font-family:'Bebas Neue',sans-serif; font-size:20px; letter-spacing:1px; color:var(--text); margin-bottom:10px; }
+    .popup-divider { height:1px; background:var(--border); margin-bottom:10px; }
+    .popup-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:12px; }
+    .popup-row .pk-label { color:var(--muted); }
+    .popup-row .pk-val { font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--text); }
+    .popup-row .pk-val.big { font-size:17px; color:var(--accent); }
+    .popup-badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:700; color:#fff; }
+    .leaflet-container { background:#0a0e14; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="logo">TB<span>/</span>GIS</div>
+  <h1>Peta Sebaran Tuberkulosis <small>Kota Padang — Per Kecamatan</small></h1>
+  <div class="hbadge">Sumber: Data TB Padang · OSM</div>
+</header>
+<div class="toolbar">
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="search-input" placeholder="Cari kecamatan..." autocomplete="off" oninput="onSearch()" onfocus="onSearch()" />
+    <div class="search-results" id="search-results"></div>
+  </div>
+  <div class="toggle-btn" id="layer-toggle" onclick="toggleLayer()">
+    <div class="toggle-dot"></div>
+    Layer Kecamatan
+  </div>
+</div>
+<div class="main">
+  <div id="map"></div>
+  <div class="sidebar">
+    <div class="stats-panel">
+      <div class="stat-card full"><div class="val" id="stat-total">–</div><div class="lbl">Total Kasus TB Kota Padang</div></div>
+      <div class="stat-card"><div class="val" id="stat-kec">–</div><div class="lbl">Kecamatan</div></div>
+      <div class="stat-card"><div class="val" id="stat-avg">–</div><div class="lbl">Rata-rata / Kec.</div></div>
+    </div>
+
+    <div class="legend-section">
+      <div class="sec-title">Filter Tingkat Kasus</div>
+      <div class="leg-filter-hint">Klik zona untuk filter peta</div>
+      <div class="legend-bars" id="legend-bars"></div>
+      <div class="leg-reset" id="leg-reset" onclick="resetFilter()">✕ Reset filter</div>
+    </div>
+
+    <div class="rank-section">
+      <div class="rank-header">Ranking Kecamatan</div>
+      <div class="rank-list" id="rank-list"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const map = L.map('map',{zoomControl:false}).setView([-0.9492,100.3543],11);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+    attribution:'© CARTO © OSM', subdomains:'abcd', maxZoom:19
+  }).addTo(map);
+
+  // KLASIFIKASI SESUAI DATA
+  const TIERS = [
+    { label:'Sangat Rendah', min:1,   max:69,  color:'#fde8e8' },
+    { label:'Rendah',        min:70,  max:155, color:'#f9a8a8' },
+    { label:'Sedang',        min:156, max:318, color:'#f46060' },
+    { label:'Tinggi',        min:319, max:469, color:'#d42020' },
+    { label:'Sangat Tinggi', min:470, max:999, color:'#7a0000' },
+  ];
+
+  function getTier(v){
+    for(let i=0;i<TIERS.length;i++){
+      if(v>=TIERS[i].min && v<=TIERS[i].max) return i;
+    }
+    return TIERS.length-1;
+  }
+  function getColor(v){ return TIERS[getTier(v)].color; }
+  function getTierLabel(v){ return TIERS[getTier(v)].label; }
+
+  // BUILD LEGEND FILTER
+  const legendEl = document.getElementById('legend-bars');
+  TIERS.forEach((t,i)=>{
+    legendEl.innerHTML += `
+      <div class="leg-row" id="leg-${i}" onclick="filterByTier(${i})">
+        <div class="leg-swatch" style="background:${t.color}"></div>
+        <span class="leg-label">${t.label}</span>
+        <span class="leg-range">${t.min}–${t.max}</span>
+      </div>`;
+  });
+
+  // STATE
+  let layerMap={}, labelMap={}, selectedName=null;
+  let geoLayer=null, labelLayer=L.layerGroup().addTo(map);
+  let allSorted=[], layerVisible=true, activeTier=null;
+
+  fetch('data/UTS_ilham_KS.geojson')
+    .then(r=>r.json())
+    .then(data=>{
+      const features=data.features;
+      allSorted=[...features].sort((a,b)=>
+        b.properties['Data_TB_Padang_Jumlah Kasus']-a.properties['Data_TB_Padang_Jumlah Kasus']
+      );
+      const total=features.reduce((s,f)=>s+(f.properties['Data_TB_Padang_Jumlah Kasus']||0),0);
+      const maxVal=allSorted[0].properties['Data_TB_Padang_Jumlah Kasus'];
+
+      document.getElementById('stat-total').textContent=total.toLocaleString('id');
+      document.getElementById('stat-kec').textContent=features.length;
+      document.getElementById('stat-avg').textContent=Math.round(total/features.length);
+
+      geoLayer=L.geoJSON(data,{
+        style(f){
+          const v=f.properties['Data_TB_Padang_Jumlah Kasus']||0;
+          return{fillColor:getColor(v),fillOpacity:0.75,color:'#0d1117',weight:1.5};
+        },
+        onEachFeature(f,layer){
+          const p=f.properties;
+          const name=p.NAME_3||'Kecamatan';
+          const val=p['Data_TB_Padang_Jumlah Kasus']||0;
+          const color=getColor(val);
+          const tierLabel=getTierLabel(val);
+          const tierIdx=getTier(val);
+          const pct=((val/maxVal)*100).toFixed(1);
+
+          layer.bindPopup(`<div class="popup-inner">
+            <div class="popup-kec">Kecamatan</div>
+            <div class="popup-name">${name}</div>
+            <div class="popup-divider"></div>
+            <div class="popup-row">
+              <span class="pk-label">Jumlah Kasus TB</span>
+              <span class="pk-val big">${val.toLocaleString('id')}</span>
+            </div>
+            <div class="popup-row">
+              <span class="pk-label">Tingkat Risiko</span>
+              <span class="pk-val">
+                <span class="popup-badge" style="background:${color};color:${tierIdx>=3?'#fff':'#333'}">${tierLabel}</span>
+              </span>
+            </div>
+            <div class="popup-row">
+              <span class="pk-label">% dari Tertinggi</span>
+              <span class="pk-val">${pct}%</span>
+            </div>
+            <div class="popup-row">
+              <span class="pk-label">Kota</span>
+              <span class="pk-val">${p.NAME_2||'Padang'}</span>
+            </div>
+          </div>`,{maxWidth:260});
+
+          layer.on('mouseover',()=>{if(selectedName!==name)layer.setStyle({fillOpacity:.92,weight:2.5,color:'#f78166'});});
+          layer.on('mouseout',()=>{
+            const inFilter = activeTier===null || getTier(val)===activeTier;
+            layer.setStyle({fillOpacity:inFilter?.75:.15, weight:1.5, color:'#0d1117'});
+          });
+          layer.on('click',()=>selectFeature(name));
+          layerMap[name]=layer;
+
+          // Label
+          const center=layer.getBounds().getCenter();
+          const lbl=L.marker(center,{
+            icon:L.divIcon({
+              className:'leaflet-kec-label',
+              html:`<div class="kec-label-inner">${name}</div>`,
+              iconAnchor:[0,0]
+            }),
+            interactive:false
+          });
+          labelMap[name]=lbl;
+          labelLayer.addLayer(lbl);
+        }
+      }).addTo(map);
+
+      buildRanking(allSorted,maxVal);
+    })
+    .catch(()=>{
+      document.getElementById('rank-list').innerHTML='<div style="padding:20px;color:#8b949e;font-size:13px;text-align:center">⚠ Gagal memuat data.<br>Periksa path file GeoJSON.</div>';
+    });
+
+  // RANKING
+  function buildRanking(sorted,maxVal){
+    const list=document.getElementById('rank-list');
+    list.innerHTML=sorted.map((f,i)=>{
+      const p=f.properties;
+      const name=p.NAME_3||'–';
+      const val=p['Data_TB_Padang_Jumlah Kasus']||0;
+      const color=getColor(val);
+      const pct=((val/maxVal)*100).toFixed(0);
+      return `<div class="rank-item" id="ri-${name}" onclick="selectFeature('${name}')">
+        <div class="rank-num">${i+1}</div>
+        <div class="rank-bar-wrap">
+          <div class="rank-name">${name}</div>
+          <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        </div>
+        <div class="rank-kasus">${val}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // SELECT FEATURE
+  function selectFeature(name){
+    if(selectedName){
+      const prev=layerMap[selectedName];
+      if(prev){
+        const pv=prev.feature?.properties?.['Data_TB_Padang_Jumlah Kasus']||0;
+        const inFilter=activeTier===null||getTier(pv)===activeTier;
+        prev.setStyle({fillOpacity:inFilter?.75:.15,weight:1.5,color:'#0d1117'});
+      }
+      const prevEl=document.getElementById('ri-'+selectedName);
+      if(prevEl)prevEl.classList.remove('active');
+    }
+    selectedName=name;
+    const layer=layerMap[name];
+    if(layer){
+      layer.setStyle({fillOpacity:.95,weight:3,color:'#f78166'});
+      map.fitBounds(layer.getBounds(),{padding:[60,60]});
+      layer.openPopup(layer.getBounds().getCenter());
+    }
+    const el=document.getElementById('ri-'+name);
+    if(el){el.classList.add('active');el.scrollIntoView({behavior:'smooth',block:'nearest'});}
+    document.getElementById('search-results').classList.remove('show');
+    document.getElementById('search-input').value=name;
+  }
+
+  // FILTER BY TIER
+  function filterByTier(tierIdx){
+    // Toggle: kalau klik tier yang sama, reset
+    if(activeTier===tierIdx){ resetFilter(); return; }
+    activeTier=tierIdx;
+
+    // Update legend style
+    for(let i=0;i<TIERS.length;i++){
+      const el=document.getElementById('leg-'+i);
+      if(i===tierIdx){ el.classList.add('active'); el.classList.remove('dimmed'); }
+      else { el.classList.remove('active'); el.classList.add('dimmed'); }
+    }
+    document.getElementById('leg-reset').classList.add('show');
+
+    // Update map layers
+    Object.entries(layerMap).forEach(([name,layer])=>{
+      const val=layer.feature?.properties?.['Data_TB_Padang_Jumlah Kasus']||0;
+      const match=getTier(val)===tierIdx;
+      layer.setStyle({
+        fillOpacity: match ? .85 : .08,
+        weight: match ? 1.5 : 1,
+        color: '#0d1117'
+      });
+      // Show/hide label
+      if(labelMap[name]){
+        if(match) labelLayer.addLayer(labelMap[name]);
+        else labelLayer.removeLayer(labelMap[name]);
+      }
+    });
+
+    // Update ranking dim
+    allSorted.forEach(f=>{
+      const name=f.properties.NAME_3;
+      const val=f.properties['Data_TB_Padang_Jumlah Kasus']||0;
+      const el=document.getElementById('ri-'+name);
+      if(el){
+        if(getTier(val)===tierIdx) el.classList.remove('hidden-item');
+        else el.classList.add('hidden-item');
+      }
+    });
+  }
+
+  // RESET FILTER
+  function resetFilter(){
+    activeTier=null;
+    for(let i=0;i<TIERS.length;i++){
+      const el=document.getElementById('leg-'+i);
+      el.classList.remove('active','dimmed');
+    }
+    document.getElementById('leg-reset').classList.remove('show');
+
+    Object.entries(layerMap).forEach(([name,layer])=>{
+      const val=layer.feature?.properties?.['Data_TB_Padang_Jumlah Kasus']||0;
+      layer.setStyle({fillColor:getColor(val),fillOpacity:.75,weight:1.5,color:'#0d1117'});
+      if(labelMap[name]) labelLayer.addLayer(labelMap[name]);
+    });
+    allSorted.forEach(f=>{
+      const name=f.properties.NAME_3;
+      const el=document.getElementById('ri-'+name);
+      if(el) el.classList.remove('hidden-item');
+    });
+  }
+
+  // LAYER TOGGLE
+  function toggleLayer(){
+    const btn=document.getElementById('layer-toggle');
+    if(layerVisible){
+      if(geoLayer)map.removeLayer(geoLayer);
+      map.removeLayer(labelLayer);
+      btn.classList.add('off');
+      layerVisible=false;
+    } else {
+      if(geoLayer)map.addLayer(geoLayer);
+      map.addLayer(labelLayer);
+      btn.classList.remove('off');
+      layerVisible=true;
+    }
+  }
+
+  // SEARCH
+  function onSearch(){
+    const q=document.getElementById('search-input').value.toLowerCase().trim();
+    const res=document.getElementById('search-results');
+    if(!q){res.classList.remove('show');return;}
+    const matches=allSorted.filter(f=>(f.properties.NAME_3||'').toLowerCase().includes(q));
+    if(!matches.length){res.innerHTML='<div class="sr-item" style="color:var(--muted)">Tidak ditemukan</div>';res.classList.add('show');return;}
+    res.innerHTML=matches.map(f=>{
+      const name=f.properties.NAME_3;
+      const val=f.properties['Data_TB_Padang_Jumlah Kasus']||0;
+      return `<div class="sr-item" onclick="selectFeature('${name}')">${name} <span style="color:var(--accent);font-family:monospace">${val}</span></div>`;
+    }).join('');
+    res.classList.add('show');
+  }
+
+  document.addEventListener('click',e=>{
+    if(!e.target.closest('.search-wrap'))
+      document.getElementById('search-results').classList.remove('show');
+  });
+</script>
+</body>
+</html>
